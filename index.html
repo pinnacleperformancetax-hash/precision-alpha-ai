@@ -470,6 +470,8 @@ input:focus,select:focus{outline:none;border-color:var(--gold)}
         <div id="movesBody" style="font-size:13px;line-height:1.6"></div>
         <button id="regBtn" class="dark" style="margin:12px 0 8px">Run market-type test</button> <span class="hint">(scores 6 strategies separately in rising, falling and choppy markets. PASS needs a net gain, profit factor 1.3+, and beating the S&amp;P on those days. IDLE = it held nothing. Sends no orders.)</span>
         <div id="regBody" style="font-size:13px;line-height:1.6"></div>
+        <button id="fdBtn" class="dark" style="margin:12px 0 8px">Run falling-market dip test (5 years)</button> <span class="hint">(does buying oversold dips while the S&amp;P is falling hold up over about 5 years including the 2022 bear market, in both halves, and year by year? PASS needs a net gain, profit factor 1.3+, and a gain in each half. Sends no orders. Takes a few minutes.)</span>
+        <div id="fdBody" style="font-size:13px;line-height:1.6"></div>
         <button id="propBtn" class="dark" style="margin:12px 0 8px">Run prop-firm challenge simulation</button> <span class="hint">(would this account have passed a typical funded-trader challenge? 8% target, 5% daily loss limit, 10% max loss, 30 days)</span>
         <div id="propBody" style="font-size:13px;line-height:1.6"></div>
       </div>
@@ -1099,6 +1101,32 @@ async function runRegimes(){
   btn.disabled=false;
 }
 setTimeout(()=>{const a=qs('#regBtn');if(a)a.onclick=runRegimes;},1000);
+async function runFallDips(){
+  const box=qs('#fdBody'),btn=qs('#fdBtn'); if(!box)return;
+  const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const pct=n=>(n==null?'—':(n>0?'+':'')+Number(n).toFixed(1)+'%');
+  const line=(t,r)=>t+': <b>'+r.verdict+'</b> · '+pct(r.ret_pct)+' · profit factor '+(r.profit_factor==null?'—':r.profit_factor)+' · active '+r.active_days+' of '+r.days+' days';
+  btn.disabled=true; let h='',notes=[],passed=[],info='';
+  try{
+    for(let i=0;i<3;i++){
+      box.innerHTML=h+'<div class="hint" style="margin-top:8px">Running version '+'ABC'[i]+' (of 3)… the first one downloads 5 years of prices, so it is the slowest.</div>';
+      const j=await backend('/api/backtest/falldips?v='+i);
+      if(!j||j.error){h+='<div style="margin-top:12px">Version '+'ABC'[i]+' failed: '+esc((j&&j.error)||'no response')+'</div>';continue;}
+      notes=j.notes||notes; info='History: '+esc(j.first_day)+' to '+esc(j.last_day)+' · days rising '+j.market_days.up+', falling '+j.market_days.down+', choppy '+j.market_days.chop+'. Halves split at '+esc(j.split_date)+'.';
+      if(j.falling_verdict==='PASS')passed.push(j.name);
+      h+='<div style="margin-top:12px"><b>'+j.falling_verdict+' · '+esc(j.name)+'</b>'+
+        '<br>'+line('Falling markets, whole history',j.full.down)+
+        '<br>'+line('Falling markets, first half',j.halves.first.down)+
+        '<br>'+line('Falling markets, second half',j.halves.second.down)+
+        '<br>Rising markets, whole history: '+pct(j.full.up.ret_pct)+' · choppy: '+pct(j.full.chop.ret_pct)+
+        '<br>By year (falling markets): '+Object.keys(j.by_year).map(y=>{const r=j.by_year[y].down;return y+' '+(r.active_days?pct(r.ret_pct)+' ('+r.active_days+' days)':'idle');}).join(' · ')+'</div>';
+    }
+    h+='<div style="margin-top:14px"><b>'+(passed.length?passed.length+' of 3 versions passed. ':'None of the 3 passed. ')+'Screenshot this and send it to me.</b></div>';
+    box.innerHTML=h+'<div class="hint" style="margin-top:6px">'+info+'</div><div class="hint" style="margin-top:10px">'+notes.map(esc).join('<br>')+'</div>';
+  }catch(e){box.innerHTML=h+'<div style="margin-top:8px">Stopped: '+esc((e&&e.message)||'network error')+'</div>';}
+  btn.disabled=false;
+}
+setTimeout(()=>{const a=qs('#fdBtn');if(a)a.onclick=runFallDips;},1000);
 async function runProp(){
   const box=qs('#propBody'),btn=qs('#propBtn'); if(!box)return;
   const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
