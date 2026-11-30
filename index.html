@@ -472,6 +472,8 @@ input:focus,select:focus{outline:none;border-color:var(--gold)}
         <div id="regBody" style="font-size:13px;line-height:1.6"></div>
         <button id="fdBtn" class="dark" style="margin:12px 0 8px">Run falling-market dip test (5 years)</button> <span class="hint">(does buying oversold dips while the S&amp;P is falling hold up over about 5 years including the 2022 bear market, in both halves, and year by year? PASS needs a net gain, profit factor 1.3+, and a gain in each half. Sends no orders. Takes a few minutes.)</span>
         <div id="fdBody" style="font-size:13px;line-height:1.6"></div>
+        <button id="stBtn" class="dark" style="margin:12px 0 8px">Run stop-width test (5 years)</button> <span class="hint">(today's trend rules with a 4%, 5%, 6% and 8% stop-loss, on about 5 years of history. PASS needs profit factor 1.3+, worst drop under 8%, beating the S&amp;P, and a gain in both the early and late part of the history. Sends no orders. Takes a few minutes.)</span>
+        <div id="stBody" style="font-size:13px;line-height:1.6"></div>
         <button id="propBtn" class="dark" style="margin:12px 0 8px">Run prop-firm challenge simulation</button> <span class="hint">(would this account have passed a typical funded-trader challenge? 8% target, 5% daily loss limit, 10% max loss, 30 days)</span>
         <div id="propBody" style="font-size:13px;line-height:1.6"></div>
       </div>
@@ -1127,6 +1129,32 @@ async function runFallDips(){
   btn.disabled=false;
 }
 setTimeout(()=>{const a=qs('#fdBtn');if(a)a.onclick=runFallDips;},1000);
+async function runStops(){
+  const box=qs('#stBody'),btn=qs('#stBtn'); if(!box)return;
+  const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const pct=n=>(n==null?'—':(n>0?'+':'')+Number(n).toFixed(1)+'%');
+  const m=v=>v?'✓':'✗';
+  btn.disabled=true; let h='',notes=[],passed=[],info='';
+  try{
+    for(let i=0;i<4;i++){
+      box.innerHTML=h+'<div class="hint" style="margin-top:8px">Running version '+(i+1)+' of 4… the first one downloads 5 years of prices, so it is the slowest.</div>';
+      const j=await backend('/api/backtest/stops?v='+i);
+      if(!j||j.error){h+='<div style="margin-top:12px">Version '+(i+1)+' failed: '+esc((j&&j.error)||'no response')+'</div>';continue;}
+      notes=j.notes||notes; info='History: '+esc(j.first_day)+' to '+esc(j.last_day)+'. Early and late parts split at '+esc(j.split_date)+'.';
+      if(j.verdict==='PASS')passed.push(j.stop_pct+'%');
+      const f=j.full,c=j.checks;
+      h+='<div style="margin-top:12px"><b>'+j.verdict+' · '+esc(j.name)+'</b>'+
+        '<br>Profit factor '+(f.profit_factor==null?'—':f.profit_factor)+' '+m(c.profit_factor_1_3)+' · worst drop '+f.max_drawdown_pct+'% '+m(c.drop_under_8)+' · return '+pct(f.return_pct)+' vs S&amp;P same dollars '+pct(f.spy_matched_pct)+' '+m(c.beats_sp_same_dollars)+
+        '<br>Early 70%: '+pct(j.early_70pct.return_pct)+' (PF '+(j.early_70pct.profit_factor==null?'—':j.early_70pct.profit_factor)+') · late 30%: '+pct(j.late_30pct.return_pct)+' (PF '+(j.late_30pct.profit_factor==null?'—':j.late_30pct.profit_factor)+') '+m(c.both_time_parts_positive)+
+        '<br>Trades '+f.trades+' · stops hit '+j.stops_hit+(j.avg_stop_loss_pct==null?'':' · average stop-out '+j.avg_stop_loss_pct+'%')+
+        '<br>By year: '+Object.keys(j.by_year).map(y=>y+' '+pct(j.by_year[y])).join(' · ')+'</div>';
+    }
+    h+='<div style="margin-top:14px"><b>'+(passed.length?'Passed: '+passed.join(', ')+' stop. ':'None passed. ')+'Screenshot this and send it to me.</b></div>';
+    box.innerHTML=h+'<div class="hint" style="margin-top:6px">'+info+'</div><div class="hint" style="margin-top:10px">'+notes.map(esc).join('<br>')+'</div>';
+  }catch(e){box.innerHTML=h+'<div style="margin-top:8px">Stopped: '+esc((e&&e.message)||'network error')+'</div>';}
+  btn.disabled=false;
+}
+setTimeout(()=>{const a=qs('#stBtn');if(a)a.onclick=runStops;},1000);
 async function runProp(){
   const box=qs('#propBody'),btn=qs('#propBtn'); if(!box)return;
   const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
