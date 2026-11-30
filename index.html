@@ -476,6 +476,8 @@ input:focus,select:focus{outline:none;border-color:var(--gold)}
         <div id="stBody" style="font-size:13px;line-height:1.6"></div>
         <button id="hdBtn" class="dark" style="margin:12px 0 8px">Run minimum-hold test (5 years)</button> <span class="hint">(today's trend rules where the trend-break exit waits 0, 3 or 5 days, each with a 4% and a 6% stop, on about 5 years of history. The late 30% of the history matters most. Sends no orders. Takes several minutes.)</span>
         <div id="hdBody" style="font-size:13px;line-height:1.6"></div>
+        <button id="egBtn" class="dark" style="margin:12px 0 8px">Run new-edges test (5 years)</button> <span class="hint">(three different ideas on about 5 years of history: buy the strongest stocks, buy 52-week breakouts, and hold the S&amp;P only while it is above its 200-day average (bonds or cash otherwise). The late 30% matters most. Sends no orders. Takes several minutes.)</span>
+        <div id="egBody" style="font-size:13px;line-height:1.6"></div>
         <button id="propBtn" class="dark" style="margin:12px 0 8px">Run prop-firm challenge simulation</button> <span class="hint">(would this account have passed a typical funded-trader challenge? 8% target, 5% daily loss limit, 10% max loss, 30 days)</span>
         <div id="propBody" style="font-size:13px;line-height:1.6"></div>
       </div>
@@ -1183,6 +1185,32 @@ async function runHolds(){
   btn.disabled=false;
 }
 setTimeout(()=>{const a=qs('#hdBtn');if(a)a.onclick=runHolds;},1000);
+async function runEdges(){
+  const box=qs('#egBody'),btn=qs('#egBtn'); if(!box)return;
+  const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const pct=n=>(n==null?'—':(n>0?'+':'')+Number(n).toFixed(1)+'%');
+  const m=v=>v?'✓':'✗';
+  btn.disabled=true; let h='',notes=[],passed=[],info='';
+  try{
+    for(let i=0;i<4;i++){
+      box.innerHTML=h+'<div class="hint" style="margin-top:8px">Running idea '+(i+1)+' of 4… the first one downloads 5 years of prices, so it is the slowest.</div>';
+      const j=await backend('/api/backtest/edges?v='+i);
+      if(!j||j.error){h+='<div style="margin-top:12px">Idea '+(i+1)+' failed: '+esc((j&&j.error)||'no response')+'</div>';continue;}
+      notes=j.notes||notes; info='History: '+esc(j.first_day)+' to '+esc(j.last_day)+'. Early and late parts split at '+esc(j.split_date)+'.';
+      if(j.verdict==='PASS')passed.push(j.name);
+      const f=j.full,c=j.checks;
+      h+='<div style="margin-top:12px"><b>'+j.verdict+' · '+esc(j.name)+'</b>'+
+        '<br>Profit factor '+(f.profit_factor==null?'—':f.profit_factor)+' '+m(c.profit_factor_1_3)+' · worst drop '+f.max_drawdown_pct+'% '+m(c.drop_under_8)+' · return '+pct(f.return_pct)+' vs S&amp;P same dollars '+pct(f.spy_matched_pct)+' '+m(c.beats_sp_same_dollars)+
+        '<br>Early 70%: '+pct(j.early_70pct.return_pct)+' (PF '+(j.early_70pct.profit_factor==null?'—':j.early_70pct.profit_factor)+') · <b>late 30%: '+pct(j.late_30pct.return_pct)+' (PF '+(j.late_30pct.profit_factor==null?'—':j.late_30pct.profit_factor)+')</b> '+m(c.both_time_parts_positive)+
+        '<br>Trades '+f.trades+(j.stops_hit?' · stops hit '+j.stops_hit:'')+
+        '<br>By year: '+Object.keys(j.by_year).map(y=>y+' '+pct(j.by_year[y])).join(' · ')+'</div>';
+    }
+    h+='<div style="margin-top:14px"><b>'+(passed.length?passed.length+' of 4 passed. ':'None of the 4 passed. ')+'Screenshot this and send it to me.</b></div>';
+    box.innerHTML=h+'<div class="hint" style="margin-top:6px">'+info+'</div><div class="hint" style="margin-top:10px">'+notes.map(esc).join('<br>')+'</div>';
+  }catch(e){box.innerHTML=h+'<div style="margin-top:8px">Stopped: '+esc((e&&e.message)||'network error')+'</div>';}
+  btn.disabled=false;
+}
+setTimeout(()=>{const a=qs('#egBtn');if(a)a.onclick=runEdges;},1000);
 async function runProp(){
   const box=qs('#propBody'),btn=qs('#propBtn'); if(!box)return;
   const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
