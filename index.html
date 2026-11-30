@@ -1226,7 +1226,7 @@ async function runRotation(years){
       box.innerHTML=h+'<div class="hint" style="margin-top:8px">Running version '+(i+1)+' of 7… the first one downloads '+years+' years of prices, so it is the slowest.</div>';
       const j=await backend('/api/backtest/rotation?v='+i+(years===10?'&years=10':''));
       if(!j||j.error){h+='<div style="margin-top:12px">Version '+(i+1)+' failed: '+esc((j&&j.error)||'no response')+'</div>';continue;}
-      notes=j.notes||notes; info='History: '+esc(j.first_day)+' to '+esc(j.last_day)+'. Early and late parts split at '+esc(j.split_date)+'.';
+      notes=j.notes||notes; info='History: '+esc(j.first_day)+' to '+esc(j.last_day)+'. Early and late parts split at '+esc(j.split_date)+'. Asked for '+esc(j.years_asked)+' years; prices received: '+esc(j.price_days)+' days starting '+esc(j.price_first)+'.';
       if(j.verdict==='PASS')passed.push(j.symbol+' '+j.sma_n+'-day'+(j.buffer_pct?' +'+j.buffer_pct+'% buffer':''));
       const f=j.full,c=j.checks,bh=j.buy_hold,sg=j.signal;
       h+='<div style="margin-top:12px"><b>'+j.verdict+' · '+esc(j.name)+'</b>'+
