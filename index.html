@@ -439,6 +439,10 @@ input:focus,select:focus{outline:none;border-color:var(--gold)}
       <div class="panel-title">💵 LIVE MONEY ACCOUNT <span class="hint">(your own real-money Alpaca account, separate from paper)</span></div>
       <div id="liveBody" style="font-size:14px;line-height:1.6">Loading…</div>
     </div>
+    <div class="panel" id="ideasPanel">
+      <div class="panel-title">💡 IDEAS <span class="hint">(stocks the scanner likes that the engine will not buy by itself. Paper money only. Nothing is bought unless you tap Approve.)</span></div>
+      <div id="ideasBody" style="font-size:14px;line-height:1.6">Loading…</div>
+    </div>
     <div class="panel" id="seedPanel">
       <div class="panel-title">🌱 SEED SIM <span class="hint">(pretend $300 accounts: can a tiny account grow instead of hovering? no real money, no orders)</span></div>
       <div id="seedBody" style="font-size:14px;line-height:1.6">Loading…</div>
@@ -896,6 +900,45 @@ async function loadSeedPanel(){
   }catch(e){box.textContent='Could not reach the server.';}
 }
 setTimeout(loadSeedPanel,3500);setInterval(loadSeedPanel,30000);
+async function loadIdeas(){
+  const box=qs('#ideasBody'); if(!box)return;
+  const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const pct=n=>(n==null?'—':(n>0?'+':'')+Number(n).toFixed(2)+'%');
+  try{
+    const j=await backend('/api/ideas');
+    if(!j||j.error){box.textContent='Not available right now.';return;}
+    const pend=j.ideas.filter(i=>i.status==='pending'), done=j.ideas.filter(i=>i.status!=='pending');
+    let h='';
+    if(!pend.length)h+='<div>No ideas right now. Ideas appear during market hours when the scanner likes a stock that the engine will not buy on its own.</div>';
+    h+=pend.map(i=>{
+      const sig=(i.signal_detail||[]).map(s=>esc(s[0])+(s[1]?' ✓':' ✗')).join(' · ');
+      return '<div style="border:1px solid var(--border,#333);border-radius:12px;padding:14px;margin:10px 0">'+
+        '<div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:18px">'+esc(i.symbol)+'</b><span>$'+Number(i.price).toFixed(2)+(i.move_pct!=null?' · '+pct(i.move_pct)+' since '+esc(i.created):'')+'</span></div>'+
+        '<div class="hint" style="margin:4px 0 8px">Higher risk. '+esc(i.why_not)+'</div>'+
+        '<div>Stop-loss at $'+Number(i.stop_price).toFixed(2)+' ('+esc(i.stop_pct)+'% below). Profit-taking in steps at +5%, +10% and +15%. About $'+esc(j.idea_dollars)+' per idea.</div>'+
+        '<div class="hint" style="margin:6px 0">'+esc(i.reason)+(sig?'<br>Signals ('+esc(i.signals)+'): '+sig:'')+'</div>'+
+        '<div style="display:flex;gap:10px;margin-top:8px"><button class="dark" style="min-height:44px;flex:1" onclick="decideIdea(\''+esc(i.id)+'\',\'approve\')">Approve</button>'+
+        '<button class="dark" style="min-height:44px;flex:1" onclick="decideIdea(\''+esc(i.id)+'\',\'decline\')">Decline</button></div></div>';
+    }).join('');
+    if(!j.market_open&&pend.length)h+='<div class="hint">The market is closed, so Approve is switched off until it opens.</div>';
+    if(done.length){
+      h+='<div style="margin-top:12px"><b>Your decisions</b> <span class="hint">(how each stock has moved since)</span><br>'+
+        'Approved: '+j.approved_count+' · average '+pct(j.approved_avg_move_pct)+' &nbsp; Declined: '+j.declined_count+' · average '+pct(j.declined_avg_move_pct)+'</div>';
+      h+=done.slice(0,10).map(i=>'<div class="hint">'+esc(i.date)+' · '+esc(i.symbol)+' · '+esc(i.status)+(i.qty?' ('+esc(i.qty)+' sh at $'+Number(i.approved_price).toFixed(2)+')':'')+' · '+pct(i.move_pct)+'</div>').join('');
+    }
+    box.innerHTML=h;
+  }catch(e){box.textContent='Not available right now.';}
+}
+async function decideIdea(id,what){
+  try{
+    const j=await backend('/api/ideas/'+encodeURIComponent(id)+'/'+what,'POST',{});
+    if(j&&j.ok)toast(what==='approve'?('Bought '+j.qty+' at $'+j.price+' (paper money)'):'Declined','success');
+    else toast((j&&j.error)||'Could not do that','error');
+  }catch(e){toast((e&&e.message)||'Could not do that','error');}
+  loadIdeas();
+}
+setTimeout(loadIdeas,3000);setInterval(loadIdeas,30000);
+
 async function loadScorecard(){
   const box=qs('#scoreBody'); if(!box)return;
   const pct=n=>(n==null?'—':(n>0?'+':'')+Number(n).toFixed(2)+'%');
