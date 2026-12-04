@@ -487,6 +487,8 @@ input:focus,select:focus{outline:none;border-color:var(--gold)}
         <div id="roBody" style="font-size:13px;line-height:1.6"></div>
         <button id="labBtn" class="dark" style="margin:12px 0 8px">Run research lab (10 years)</button> <span class="hint">(5 different ideas on ETFs: buying dips, owning the market only overnight, the turn of the month, and switching between stocks and bonds. Each is marked PASS or FAIL. Takes several minutes. Sends no orders.)</span>
         <div id="labBody" style="font-size:13px;line-height:1.6"></div>
+        <button id="gapBtn" class="dark" style="margin:12px 0 8px">Run overnight-gap test</button> <span class="hint">(how much did stocks gapping down overnight cost the current rules, and which stocks and hold lengths hurt most. Sends no orders.)</span>
+        <div id="gapBody" style="font-size:13px;line-height:1.6"></div>
         <button id="propBtn" class="dark" style="margin:12px 0 8px">Run prop-firm challenge simulation</button> <span class="hint">(would this account have passed a typical funded-trader challenge? 8% target, 5% daily loss limit, 10% max loss, 30 days)</span>
         <div id="propBody" style="font-size:13px;line-height:1.6"></div>
       </div>
@@ -1316,6 +1318,27 @@ async function runLab(){
   btn.disabled=false;
 }
 setTimeout(()=>{const b=qs('#labBtn');if(b)b.onclick=runLab;},1000);
+async function runGaps(){
+  const box=qs('#gapBody'),btn=qs('#gapBtn'); if(!box)return;
+  const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const usd=n=>(n==null?'—':(n<0?'-$':'$')+Math.abs(Number(n)).toFixed(2));
+  btn.disabled=true; box.textContent='Running… this can take a minute or two.';
+  try{
+    const j=await backend('/api/backtest/gaps');
+    if(!j||j.error){box.textContent='Could not run: '+esc((j&&j.error)||'no response');btn.disabled=false;return;}
+    let h='<div><b>Overnight-gap cost</b> (current rules, about '+esc(j.days)+' trading days)</div>'+
+      '<div>Trades '+esc(j.trades)+' · net result '+usd(j.net_pnl)+' · total losses '+usd(-j.total_losses)+'</div>'+
+      '<div>Stop-loss sales: '+esc(j.stop_exits)+', of which <b>'+esc(j.stops_gapped_through)+'</b> gapped through the stop (sold at the open, worse than -4%).</div>'+
+      '<div><b>Extra loss caused by gaps: '+usd(j.gap_cost)+'</b> ('+(j.gap_cost_share_of_losses_pct==null?'—':j.gap_cost_share_of_losses_pct+'%')+' of all losses). If every stop had filled exactly at -4%, the net result would be '+usd(j.pnl_if_stops_filled_at_stop)+'.</div>';
+    h+='<div style="margin-top:8px"><b>By how long it was held</b></div>'+(j.by_hold_length||[]).map(x=>'<div>'+esc(x.hold)+': '+esc(x.trades)+' trades · '+(x.win_rate_pct==null?'—':x.win_rate_pct+'% won')+' · '+usd(x.pnl)+'</div>').join('');
+    h+='<div style="margin-top:8px"><b>Stocks where gaps cost the most</b></div>'+((j.gap_cost_by_stock||[]).length?j.gap_cost_by_stock.map(x=>'<div>'+esc(x[0])+': '+usd(-x[1])+'</div>').join(''):'<div>None.</div>');
+    h+='<div style="margin-top:8px"><b>Stocks that most often opened 4%+ lower</b></div>'+(j.big_gap_days_by_stock||[]).map(x=>'<div>'+esc(x[0])+': '+esc(x[1])+' days ('+esc(x[2])+'% of days)</div>').join('');
+    h+='<div style="margin-top:10px"><b>Screenshot this and send it to me.</b></div><div class="hint" style="margin-top:8px">'+(j.notes||[]).map(esc).join('<br>')+'</div>';
+    box.innerHTML=h;
+  }catch(e){box.innerHTML='Stopped: '+esc((e&&e.message)||'network error');}
+  btn.disabled=false;
+}
+setTimeout(()=>{const b=qs('#gapBtn');if(b)b.onclick=runGaps;},1000);
 async function runProp(){
   const box=qs('#propBody'),btn=qs('#propBtn'); if(!box)return;
   const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
