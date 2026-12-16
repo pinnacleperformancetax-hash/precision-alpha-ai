@@ -489,6 +489,8 @@ input:focus,select:focus{outline:none;border-color:var(--gold)}
         <div id="labBody" style="font-size:13px;line-height:1.6"></div>
         <button id="gapBtn" class="dark" style="margin:12px 0 8px">Run overnight-gap test</button> <span class="hint">(how much did stocks gapping down overnight cost the current rules, and which stocks and hold lengths hurt most. Sends no orders.)</span>
         <div id="gapBody" style="font-size:13px;line-height:1.6"></div>
+        <button id="tastyBtn" class="dark" style="margin:12px 0 8px">Check tastytrade connection</button> <span class="hint">(signs in to the tastytrade practice sandbox and reads the balance and positions. Sends no orders.)</span>
+        <div id="tastyBody" style="font-size:13px;line-height:1.6"></div>
         <button id="propBtn" class="dark" style="margin:12px 0 8px">Run prop-firm challenge simulation</button> <span class="hint">(would this account have passed a typical funded-trader challenge? 8% target, 5% daily loss limit, 10% max loss, 30 days)</span>
         <div id="propBody" style="font-size:13px;line-height:1.6"></div>
       </div>
@@ -1339,6 +1341,26 @@ async function runGaps(){
   btn.disabled=false;
 }
 setTimeout(()=>{const b=qs('#gapBtn');if(b)b.onclick=runGaps;},1000);
+async function runTasty(){
+  const box=qs('#tastyBody'),btn=qs('#tastyBtn'); if(!box)return;
+  const esc=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  btn.disabled=true; box.textContent='Checking…';
+  try{
+    const j=await backend('/api/tasty/status');
+    if(!j){box.textContent='No response from the server.';btn.disabled=false;return;}
+    let h='<div>Environment: <b>'+esc(j.environment)+'</b> · account '+esc(j.account||'not set')+' · orders sent: '+esc(j.orders_sent)+'</div>';
+    if(j.missing_settings&&j.missing_settings.length)h+='<div><b>Missing in Render:</b> '+j.missing_settings.map(esc).join(', ')+'</div>';
+    else if(j.ok){
+      const b=j.balances||{};
+      h+='<div><b>Connected.</b> Account found.</div>'+Object.keys(b).map(k=>'<div>'+esc(k)+': '+esc(b[k])+'</div>').join('')+
+        '<div>Open positions: '+esc(j.open_positions)+'</div>'+(j.positions||[]).map(x=>'<div>'+esc(x.symbol)+' · '+esc(x.type)+' · '+esc(x.direction)+' '+esc(x.qty)+'</div>').join('');
+    }else h+='<div><b>Not connected:</b> '+esc(j.error||'unknown problem')+'</div>';
+    h+='<div style="margin-top:8px"><b>Screenshot this and send it to me.</b></div>';
+    box.innerHTML=h;
+  }catch(e){box.innerHTML='Stopped: '+esc((e&&e.message)||'network error');}
+  btn.disabled=false;
+}
+setTimeout(()=>{const b=qs('#tastyBtn');if(b)b.onclick=runTasty;},1000);
 async function runProp(){
   const box=qs('#propBody'),btn=qs('#propBtn'); if(!box)return;
   const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
